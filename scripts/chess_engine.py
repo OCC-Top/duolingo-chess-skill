@@ -1515,6 +1515,8 @@ class GameTracker:
         img_yel: Dict[str, int],
     ) -> Tuple[int, List[Tuple[int, int, int, str, str]], str]:
         fen, legal = self.engine.get_fen_and_legal(moves_list, start_fen=self.start_fen)
+        if not fen:
+            return 64, [], ""
         cur_occ = fen_to_board(fen)
         cur_mis = sum(1 for sq in cur_occ if cur_occ[sq] != img_occ[sq])
         if cur_mis == 0:
@@ -1523,6 +1525,8 @@ class GameTracker:
         fens = self.engine.get_fens_after_moves(moves_list, legal, start_fen=self.start_fen)
         candidates: List[Tuple[int, int, int, str, str]] = []
         for m, m_fen in zip(legal, fens):
+            if not m_fen:
+                continue
             m_occ = fen_to_board(m_fen)
             mis = sum(1 for sq in m_occ if m_occ[sq] != img_occ[sq])
             yel_dst = img_yel.get(m[2:4], 0)
@@ -1921,10 +1925,21 @@ class GameTracker:
         if self.last_assumed_promo_idx is not None and self.last_assumed_promo_idx < len(self.moves):
             idx = self.last_assumed_promo_idx
             base_m = self.moves[idx]
-            if len(base_m) == 5:
+            if len(base_m) == 5 and (len(self.moves) - idx) <= 6:
                 for alt in ("n", "r", "b"):
                     alt_moves = list(self.moves)
                     alt_moves[idx] = base_m[:4] + alt
+                    # Verify every subsequent move remains legal before querying Stockfish on the full line
+                    line_valid = True
+                    for k in range(idx + 1, len(alt_moves)):
+                        pfen, plegal = self.engine.get_fen_and_legal(
+                            alt_moves[:k], start_fen=self.start_fen
+                        )
+                        if not pfen or alt_moves[k] not in plegal:
+                            line_valid = False
+                            break
+                    if not line_valid:
+                        continue
                     alt_mis, alt_cands, _ = self._match_moves(alt_moves, img_occ, img_yel)
                     if alt_mis == 0:
                         self.moves = alt_moves
