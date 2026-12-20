@@ -132,4 +132,4 @@ Ce projet et cet Agent Skill sont fournis uniquement à des fins éducatives et 
 
 ## Licence
 
-[MIT](./LICENSE)
+[MITNC-1.0](./LICENSE)

@@ -132,4 +132,4 @@ This project and Agent Skill are provided for educational and personal automatio
 
 ## License
 
-[MIT](./LICENSE)
+[MITNC-1.0](./LICENSE)
