@@ -1,3 +1,5 @@
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
 # Duolingo Chess Skill & 独立自动下棋工具
 
 [English](./README.md) | **简体中文** | [Français](./README.fr.md)
