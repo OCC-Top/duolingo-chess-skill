@@ -287,10 +287,15 @@ POST_GAME_BUTTON_PRIORITIES = (
     "继续",
     "打开宝箱",
     "领取宝箱",
+    "tiered_chest",
+    "点击开箱",
     "我可以",
     "我能行",
     "真棒",
     "棒棒哒",
+    "好耶",
+    "太棒了",
+    "干得好",
     "谁也挡不住",
     "领取",
     "知道了",
@@ -642,6 +647,18 @@ def select_ad_dismiss_button(screen: ParsedScreen) -> Optional[UIElement]:
     return None
 
 
+# In-match inactivity modal ("你还在吗？" / "Are you still there?") — tap to stay in match
+INACTIVITY_KEEP_PLAYING_LABELS = (
+    "战斗到底",
+    "继续对局",
+    "Keep playing",
+    "I’m still here",
+    "I'm still here",
+    "Stay in match",
+    "Continuer à jouer",
+)
+
+
 def detect_ui_state(screen: ParsedScreen) -> str:
     """Classify the current Duolingo screen into a coarse automation state."""
     if screen.contains_any(COOLDOWN_SIGNALS):
@@ -738,6 +755,20 @@ def select_post_game_button(screen: ParsedScreen) -> Optional[UIElement]:
                 continue
             if pl in label.lower():
                 return UIElement(ref=-1, role="ocr", label=item.text, x=item.x, y=item.y)
+
+    # Streak celebration screens often rotate personalized CTA phrases (e.g. "好耶，{name}！",
+    # "谁也挡不住{name}！") beside a bottom-left "分享"/"Share" button.
+    if screen.contains_any(("天连胜", "连胜战绩", "day streak", "jours de série", "jour de série")):
+        sw = screen.screen_w or 1170
+        sh = screen.screen_h or 2532
+        for el in screen.elements:
+            if el.role != "button" or el.disabled or not el.has_coords:
+                continue
+            label = el.clean_label
+            if not label or any(bad.lower() in label.lower() for bad in POST_GAME_AVOID):
+                continue
+            if el.y >= sh * 0.80 and el.x >= sw * 0.35:
+                return el
     return None
 
 
@@ -1415,6 +1446,11 @@ class DuolingoAutoPlayer:
             tr = self.pinky.observe(screenshot=True, wait_ms=poll_wait)
             screen = tr.parsed_screen()
             self._update_screen_size(screen)
+            keep_btn = screen.find_element(INACTIVITY_KEEP_PLAYING_LABELS, role="button")
+            if keep_btn is not None:
+                self.log(f"#{game_index}: dismissing inactivity warning via '{keep_btn.clean_label}'")
+                self.pinky.tap(ref=keep_btn.ref, intent="Dismiss in-match inactivity warning", settle_ms=600)
+                continue
             ui_state = detect_ui_state(screen)
 
             if ui_state != "MATCH_ACTIVE":
@@ -1794,6 +1830,11 @@ class DuolingoAutoPlayer:
             tr = self.pinky.observe(screenshot=True, wait_ms=poll_wait)
             screen = tr.parsed_screen()
             self._update_screen_size(screen)
+            keep_btn = screen.find_element(INACTIVITY_KEEP_PLAYING_LABELS, role="button")
+            if keep_btn is not None:
+                self.log(f"#{game_index}: dismissing inactivity warning via '{keep_btn.clean_label}'")
+                self.pinky.tap(ref=keep_btn.ref, intent="Dismiss in-match inactivity warning", settle_ms=600)
+                continue
             ui_state = detect_ui_state(screen)
 
             if ui_state in ("PUZZLE_SOLVED", "POST_GAME_DIALOG", "GAME_OVER_OVERLAY", "PUZZLE_HOME"):

@@ -344,6 +344,40 @@ class TestUIStateMachine(unittest.TestCase):
         self.assertIsNotNone(decline)
         self.assertEqual(decline.ref, 11)
 
+    def test_streak_personalized_cta_tiered_chest_and_inactivity_modal(self) -> None:
+        # 1) Rotating personalized streak CTA beside bottom-left "分享"
+        streak_screen = parse_screen(
+            "screen 1170x2532 · app: Duolingo (com.duolingo.DuolingoMobile) · portrait · keyboard hidden\n"
+            '[62] text "440 天连胜" @585,1384\n'
+            '[64] button "分享" @125,2310\n'
+            '[65] button "冲呀，某位棋手！" @674,2310\n'
+        )
+        btn = ap.select_post_game_button(streak_screen)
+        self.assertIsNotNone(btn)
+        self.assertEqual(btn.ref, 65)
+
+        # 2) Legendary Chest tap-to-open animation ("tiered_chest")
+        chest_screen = parse_screen(
+            "screen 1170x2532 · app: Duolingo (com.duolingo.DuolingoMobile) · portrait · keyboard hidden\n"
+            '[63] button "tiered_chest" @585,1266\n'
+            '[111] text "传奇宝箱" @585,735\n'
+            '[65] text "点击开箱！" @585,1998\n'
+        )
+        chest_btn = ap.select_post_game_button(chest_screen)
+        self.assertIsNotNone(chest_btn)
+        self.assertEqual(chest_btn.ref, 63)
+
+        # 3) In-match inactivity modal ("你还在吗？" -> "战斗到底")
+        inactivity_screen = parse_screen(
+            "screen 1170x2532 · app: Duolingo (com.duolingo.DuolingoMobile) · portrait · keyboard hidden\n"
+            '[88] text "你还在吗？" @585,1734\n'
+            '[91] button "战斗到底" @585,2142\n'
+            '[92] button "认输" @585,2310\n'
+        )
+        keep_btn = inactivity_screen.find_element(ap.INACTIVITY_KEEP_PLAYING_LABELS, role="button")
+        self.assertIsNotNone(keep_btn)
+        self.assertEqual(keep_btn.ref, 91)
+
 
 if __name__ == "__main__":
     unittest.main()

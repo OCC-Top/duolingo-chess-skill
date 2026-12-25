@@ -206,6 +206,27 @@ class TestBoardCalibrationAndVision(unittest.TestCase):
         self.assertEqual(rec_tp.color, "w")
         self.assertEqual(rec_tp.fen, fen_top_promo)
 
+    def test_legal_move_dots_not_misclassified_as_black_pieces(self) -> None:
+        fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+        for dark_mode in (True, False):
+            im = render_synthetic_board(fen, my_color="w", dark_mode=dark_mode)
+            draw = ImageDraw.Draw(im)
+            sq = im.width / 8.0
+            dot_col = (95, 108, 118) if dark_mode else (110, 118, 124)
+            # Paint center-only legal-move dots (radius ~0.08*sq) on empty e3/e4/d3/c4
+            for sq_name in ("e3", "e4", "d3", "c4"):
+                col = ord(sq_name[0]) - ord("a")
+                row = 8 - int(sq_name[1])
+                cx = (col + 0.5) * sq
+                cy = 832 + (row + 0.5) * sq
+                r = 0.08 * sq
+                draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=dot_col)
+            occ, _, _ = ce.classify_board_image(im, "w")
+            for sq_name in ("e3", "e4", "d3", "c4"):
+                self.assertEqual(occ[sq_name], ".", f"dot on {sq_name} misclassified (dark={dark_mode})")
+            self.assertEqual(occ["e7"], "b")
+            self.assertEqual(occ["e2"], "w")
+
 
 class TestStockfishAndTracker(unittest.TestCase):
     @classmethod

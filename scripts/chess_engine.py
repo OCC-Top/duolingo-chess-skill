@@ -631,6 +631,7 @@ def classify_board_image(
             if dark_mode:
                 bright_cnt = 0
                 med_cnt = 0
+                outer_med_cnt = 0
                 for fx in grid_fracs:
                     px = min(w - 1, max(0, int(round(cx + fx * sq))))
                     for fy in grid_fracs:
@@ -641,9 +642,11 @@ def classify_board_image(
                             bright_cnt += 1
                         elif lum > 72 and (r - b) < 12:
                             med_cnt += 1
+                            if abs(fx) >= 0.12 or abs(fy) >= 0.12:
+                                outer_med_cnt += 1
                 if bright_cnt >= 15:
                     occ[sq_name] = "w"
-                elif med_cnt >= 25:
+                elif med_cnt >= 25 and outer_med_cnt >= 15:
                     occ[sq_name] = "b"
                 else:
                     occ[sq_name] = "."
@@ -662,6 +665,7 @@ def classify_board_image(
                 yellow[sq_name] = yel_cnt
             else:
                 dark_cnt = 0
+                outer_dark_cnt = 0
                 white_outline_cnt = 0
                 for fx in grid_fracs:
                     px = min(w - 1, max(0, int(round(cx + fx * sq))))
@@ -670,6 +674,8 @@ def classify_board_image(
                         r, g, b = pix[px, py]
                         if r < 140 and g < 140 and b < 140:
                             dark_cnt += 1
+                            if abs(fx) >= 0.12 or abs(fy) >= 0.12:
+                                outer_dark_cnt += 1
                         elif (
                             150 <= r <= 225
                             and 160 <= g <= 230
@@ -677,7 +683,7 @@ def classify_board_image(
                             and (r + g + b) < 670
                         ):
                             white_outline_cnt += 1
-                if dark_cnt >= 15:
+                if dark_cnt >= 15 and outer_dark_cnt >= 10:
                     occ[sq_name] = "b"
                 elif white_outline_cnt >= 12:
                     occ[sq_name] = "w"
