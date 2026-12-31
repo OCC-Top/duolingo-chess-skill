@@ -5,16 +5,19 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from pinky_mcp import PinkyMCPClient, parse_screen  # noqa: E402
+from pinky_mcp import PinkyMCPClient, find_pinky_binary, parse_screen  # noqa: E402
 
 MOCK_SERVER_CODE = r"""
 import base64, io, json, sys
@@ -126,6 +129,42 @@ class TestPinkyMCPClient(unittest.TestCase):
         self.assertIsNotNone(exit_btn)
         self.assertEqual(exit_btn.ref, 27)
         self.assertFalse(exit_btn.has_coords)
+
+    def test_heavy_stderr_does_not_deadlock(self) -> None:
+        noisy_server = (
+            "import json, sys\n"
+            "for raw in sys.stdin:\n"
+            "    line = raw.strip()\n"
+            "    if not line:\n"
+            "        continue\n"
+            "    msg = json.loads(line)\n"
+            "    mid = msg.get('id')\n"
+            "    if mid is None:\n"
+            "        continue\n"
+            "    sys.stderr.write(('x' * 1024 + '\\n') * 128)\n"
+            "    sys.stderr.flush()\n"
+            "    method = msg.get('method')\n"
+            "    res = {'protocolVersion': '2024-11-05', 'capabilities': {}} if method == 'initialize' else {'tools': []}\n"
+            "    sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': mid, 'result': res}) + '\\n')\n"
+            "    sys.stdout.flush()\n"
+        )
+        cmd = [sys.executable, "-c", noisy_server]
+        with PinkyMCPClient(command=cmd) as client:
+            self.assertEqual(client.list_tools(timeout=5.0), [])
+
+    def test_find_pinky_binary_windows_default_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "Programs" / "Pinky" / "Pinky.exe"
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            exe.write_bytes(b"")
+            with (
+                mock.patch.object(sys, "platform", "win32"),
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": tmp}, clear=False),
+                mock.patch("pinky_mcp.DEFAULT_PINKY_BIN", "/nonexistent/Pinky"),
+                mock.patch("pinky_mcp.shutil.which", return_value=None),
+            ):
+                os.environ.pop("PINKY_BIN", None)
+                self.assertEqual(find_pinky_binary(), [str(exe), "mcp"])
 
 
 if __name__ == "__main__":

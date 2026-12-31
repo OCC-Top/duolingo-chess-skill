@@ -15,6 +15,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -189,11 +190,25 @@ class PinkyMCPError(RuntimeError):
 
 
 def find_pinky_binary(explicit_path: Optional[str] = None) -> List[str]:
-    candidate = explicit_path or os.environ.get("PINKY_BIN") or DEFAULT_PINKY_BIN
-    if Path(candidate).is_file():
-        return [candidate, "mcp"]
+    candidates: List[Optional[str]] = [
+        explicit_path,
+        os.environ.get("PINKY_BIN"),
+        DEFAULT_PINKY_BIN,
+    ]
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        program_files = os.environ.get("ProgramFiles")
+        if local_app_data:
+            candidates.append(str(Path(local_app_data) / "Programs" / "Pinky" / "Pinky.exe"))
+        if program_files:
+            candidates.append(str(Path(program_files) / "Pinky" / "Pinky.exe"))
+        candidates.append(shutil.which("Pinky.exe"))
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return [candidate, "mcp"]
+    checked = explicit_path or os.environ.get("PINKY_BIN") or DEFAULT_PINKY_BIN
     raise FileNotFoundError(
-        f"Pinky binary not found at {candidate}. Install Pinky.app or pass --pinky-bin."
+        f"Pinky binary not found (checked {checked}). Install Pinky or pass --pinky-bin."
     )
 
 
@@ -226,8 +241,10 @@ class PinkyMCPClient:
             self.command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
         )
         self._reader_thread = threading.Thread(

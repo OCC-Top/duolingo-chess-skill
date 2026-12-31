@@ -1167,19 +1167,25 @@ class MoveAnalysis:
 
 
 def find_stockfish(explicit_path: Optional[str] = None) -> str:
-    candidates = [
+    candidates: List[Optional[str]] = [
         explicit_path,
         os.environ.get("STOCKFISH_PATH"),
         shutil.which("stockfish"),
+        shutil.which("stockfish.exe"),
         "/opt/homebrew/bin/stockfish",
         "/usr/local/bin/stockfish",
         "/usr/bin/stockfish",
     ]
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            candidates.append(str(Path(local_app_data) / "Programs" / "Stockfish" / "stockfish.exe"))
+        candidates.append(str(Path.home() / "AppData" / "Local" / "Programs" / "Stockfish" / "stockfish.exe"))
     for path in candidates:
         if path and Path(path).is_file():
             return path
     raise FileNotFoundError(
-        "Stockfish binary not found. Install via `brew install stockfish` or pass --stockfish."
+        "Stockfish binary not found. Install Stockfish or pass --stockfish."
     )
 
 
@@ -1213,6 +1219,8 @@ class StockfishEngine:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
         )
         self._send("uci")
