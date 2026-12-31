@@ -1509,6 +1509,8 @@ class DuolingoAutoPlayer:
             if res.status == "WAIT":
                 wait_streak += 1
                 ambiguous_streak = 0
+                if self.verbose and wait_streak % 15 == 0:
+                    self.log(f"#{game_index}: still waiting for opponent (poll #{wait_streak})")
                 continue
 
             if res.status == "OK":
