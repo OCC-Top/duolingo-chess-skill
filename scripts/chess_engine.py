@@ -1205,6 +1205,8 @@ class StockfishEngine:
         self.skill_level = max(0, min(20, int(skill_level)))
 
         self._lock = threading.RLock()
+        self._stdin_lock = threading.Lock()
+        self._searching = threading.Event()
         self._proc: Optional[subprocess.Popen[str]] = None
         self._ponder_thread: Optional[threading.Thread] = None
         self._ponder_cancel = threading.Event()
@@ -1237,9 +1239,10 @@ class StockfishEngine:
             self._start()
 
     def _send(self, cmd: str) -> None:
-        assert self._proc is not None and self._proc.stdin is not None
-        self._proc.stdin.write(cmd + "\n")
-        self._proc.stdin.flush()
+        with self._stdin_lock:
+            assert self._proc is not None and self._proc.stdin is not None
+            self._proc.stdin.write(cmd + "\n")
+            self._proc.stdin.flush()
 
     def _read_until(self, prefix: str) -> List[str]:
         assert self._proc is not None and self._proc.stdout is not None
@@ -1317,7 +1320,11 @@ class StockfishEngine:
         self._ensure_alive()
         self._send(self._pos_cmd(moves, start_fen=start_fen))
         self._send(f"go movetime {max(10, int(movetime_ms))}")
-        lines = self._read_until("bestmove ")
+        self._searching.set()
+        try:
+            lines = self._read_until("bestmove ")
+        finally:
+            self._searching.clear()
 
         best: Optional[str] = None
         ponder: Optional[str] = None
@@ -1403,14 +1410,25 @@ class StockfishEngine:
         self._ponder_cancel.set()
         t = self._ponder_thread
         if t is not None and t.is_alive():
-            # Interrupt any in-flight `go movetime` promptly
-            try:
-                if self._proc is not None and self._proc.poll() is None and self._proc.stdin:
-                    self._proc.stdin.write("stop\n")
-                    self._proc.stdin.flush()
-            except Exception:
-                pass
-            t.join(timeout=2.0)
+            # Interrupt any in-flight `go movetime` promptly without racing stdin writes
+            if self._searching.is_set():
+                try:
+                    with self._stdin_lock:
+                        if self._proc is not None and self._proc.poll() is None and self._proc.stdin:
+                            self._proc.stdin.write("stop\n")
+                            self._proc.stdin.flush()
+                except Exception:
+                    pass
+            t.join(timeout=3.0)
+            if t.is_alive():
+                # Watchdog: kill stuck Stockfish process so _worker releases self._lock
+                proc = self._proc
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                t.join(timeout=2.0)
         self._ponder_thread = None
 
     def close(self) -> None:
